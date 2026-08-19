@@ -1,0 +1,97 @@
+[
+  {
+    "id": "flow-tab-1",
+    "type": "tab",
+    "label": "Button + LED Dashboard",
+    "disabled": false,
+    "info": "Practical 17: physical push-button and LED integrated with a web dashboard.\nToggling the dashboard switch sets the LED. Pressing the physical button\nforces the LED ON for 5 seconds, then restores the dashboard's last state."
+  },
+  {
+    "id": "gpio-button-in",
+    "type": "rpi-gpio in",
+    "z": "flow-tab-1",
+    "name": "Push Button (GPIO27)",
+    "pin": "13",
+    "intype": "up",
+    "debounce": "25",
+    "read": false,
+    "x": 150,
+    "y": 120,
+    "wires": [["fn-button-press"]]
+  },
+  {
+    "id": "fn-button-press",
+    "type": "function",
+    "z": "flow-tab-1",
+    "name": "Force LED ON for 5s, then restore",
+    "func": "// msg.payload is 0 (pressed, pulled-up input) or 1 (released)\nif (msg.payload === 0) {\n    // remember the dashboard's last commanded state, unless we're\n    // already in a forced-on window (avoid overwriting it with 'true')\n    if (!context.get('forcing')) {\n        context.set('lastState', flow.get('dashboardState') || false);\n    }\n    context.set('forcing', true);\n\n    // clear any previous timer so repeated presses reset the 5s window\n    let existing = context.get('timer');\n    if (existing) clearTimeout(existing);\n\n    let timer = setTimeout(() => {\n        context.set('forcing', false);\n        let restore = context.get('lastState') || false;\n        node.send([{ payload: restore ? 1 : 0 }, { payload: restore }]);\n    }, 5000);\n    context.set('timer', timer);\n\n    return [{ payload: 1 }, { payload: true }];\n}\nreturn null;",
+    "outputs": 2,
+    "noerr": 0,
+    "x": 430,
+    "y": 120,
+    "wires": [["gpio-led-out"], ["ui-switch-led"]]
+  },
+  {
+    "id": "ui-switch-led",
+    "type": "ui_switch",
+    "z": "flow-tab-1",
+    "name": "Dashboard LED Switch",
+    "label": "LED",
+    "group": "ui-group-led",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "passthru": false,
+    "decouple": "false",
+    "topic": "led",
+    "onvalue": "true",
+    "onvalueType": "bool",
+    "offvalue": "false",
+    "offvalueType": "bool",
+    "x": 730,
+    "y": 200,
+    "wires": [["fn-dashboard-toggle"]]
+  },
+  {
+    "id": "fn-dashboard-toggle",
+    "type": "function",
+    "z": "flow-tab-1",
+    "name": "Remember dashboard state",
+    "func": "// Ignore dashboard toggles that happen during the forced-on window,\n// so a stray click doesn't get overwritten a moment later.\nif (context.get('forcing')) { return null; }\nflow.set('dashboardState', msg.payload);\nreturn { payload: msg.payload ? 1 : 0 };",
+    "outputs": 1,
+    "noerr": 0,
+    "x": 950,
+    "y": 200,
+    "wires": [["gpio-led-out"]]
+  },
+  {
+    "id": "gpio-led-out",
+    "type": "rpi-gpio out",
+    "z": "flow-tab-1",
+    "name": "LED (GPIO17)",
+    "pin": "11",
+    "set": true,
+    "level": "0",
+    "freq": "",
+    "out": "out",
+    "x": 1150,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "ui-group-led",
+    "type": "ui_group",
+    "name": "Lighting",
+    "tab": "ui-tab-main",
+    "order": 1,
+    "disp": true,
+    "width": "6"
+  },
+  {
+    "id": "ui-tab-main",
+    "type": "ui_tab",
+    "name": "Home Dashboard",
+    "icon": "dashboard",
+    "order": 1
+  }
+]

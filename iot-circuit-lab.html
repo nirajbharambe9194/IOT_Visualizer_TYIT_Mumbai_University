@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT Circuit Lab — Drag, Wire, Code, Run</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a1512;
+  --bg2:#0d1a16;
+  --panel:#11221c;
+  --panel2:#152a22;
+  --trace:#2c5342;
+  --trace-bright:#3d7259;
+  --copper:#c9794a;
+  --copper-dim:#8a5638;
+  --signal:#f2b84b;
+  --data:#57d9c4;
+  --danger:#e2604f;
+  --text:#e7f2ec;
+  --muted:#7fa093;
+  --border:#1d362c;
+  font-family:'Inter',sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;}
+body{display:flex;flex-direction:column;height:100vh;}
+
+/* ---------- Header ---------- */
+header{
+  display:flex;align-items:center;gap:14px;
+  padding:10px 18px;background:linear-gradient(180deg,var(--panel2),var(--panel));
+  border-bottom:1px solid var(--border);flex-shrink:0;z-index:20;
+}
+header h1{
+  font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:700;letter-spacing:0.5px;
+  margin:0;color:var(--text);white-space:nowrap;
+}
+header h1 span{color:var(--copper);}
+.hdr-sep{width:1px;height:22px;background:var(--border);}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+button, select{
+  font-family:'Inter',sans-serif;font-size:12.5px;font-weight:600;
+  background:var(--panel2);color:var(--text);border:1px solid var(--border);
+  border-radius:6px;padding:7px 12px;cursor:pointer;transition:.15s;
+}
+button:hover{border-color:var(--trace-bright);background:#16302610;}
+select{cursor:pointer;}
+#runBtn{background:linear-gradient(180deg,#3d8f63,#2c6e4a);border-color:#2c6e4a;color:#fff;}
+#runBtn:hover{background:linear-gradient(180deg,#46a373,#33805a);}
+#runBtn.running{background:linear-gradient(180deg,#3d7259,#2c5342);}
+#stopBtn{background:linear-gradient(180deg,#c0574a,#9c3f34);border-color:#9c3f34;color:#fff;}
+#stopBtn:disabled, #runBtn:disabled{opacity:.4;cursor:not-allowed;}
+.spacer{flex:1;}
+#helpBtn{width:30px;height:30px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;}
+
+/* ---------- Layout ---------- */
+main{flex:1;display:flex;min-height:0;}
+
+/* ---------- Palette ---------- */
+#palette{
+  width:190px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--border);
+  overflow-y:auto;padding:12px 10px 40px;
+}
+.pal-section{margin-bottom:14px;}
+.pal-title{
+  font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;
+  color:var(--muted);margin:0 0 8px 4px;
+}
+.pal-item{
+  display:flex;align-items:center;gap:8px;padding:8px 9px;margin-bottom:6px;
+  background:var(--panel2);border:1px solid var(--border);border-radius:7px;cursor:grab;
+  font-size:12.5px;font-weight:500;transition:.12s;user-select:none;
+}
+.pal-item:hover{border-color:var(--copper-dim);transform:translateX(2px);}
+.pal-item:active{cursor:grabbing;}
+.pal-icon{width:22px;height:22px;flex-shrink:0;display:flex;align-items:center;justify-content:center;}
+.pal-icon svg{width:100%;height:100%;}
+
+/* ---------- Canvas ---------- */
+#canvasWrap{flex:1;overflow:auto;position:relative;background:var(--bg);}
+#canvas{
+  position:relative;width:2200px;height:1400px;
+  background-image:radial-gradient(circle,var(--border) 1.2px,transparent 1.2px);
+  background-size:22px 22px;
+}
+#wireLayer{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;overflow:visible;}
+.wire-hit{stroke:transparent;stroke-width:14;fill:none;pointer-events:stroke;cursor:pointer;}
+.wire-line{stroke:var(--trace-bright);stroke-width:2.5;fill:none;pointer-events:none;stroke-linecap:round;transition:stroke .15s;}
+.wire-hit:hover + .wire-line{stroke:var(--danger);}
+.wire-line.active-high{stroke:var(--signal);stroke-dasharray:6 4;animation:flow .5s linear infinite;}
+.wire-line.active-data{stroke:var(--data);}
+
+@keyframes flow{to{stroke-dashoffset:-20;}}
+
+/* ---------- Nodes ---------- */
+.node{
+  position:absolute;background:var(--panel2);border:1.5px solid var(--border);border-radius:10px;
+  box-shadow:0 4px 14px rgba(0,0,0,.35);user-select:none;
+}
+.node.selected-pin-host{border-color:var(--signal);}
+.node-head{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:5px 8px;background:var(--panel);border-bottom:1px solid var(--border);
+  border-radius:9px 9px 0 0;cursor:grab;font-family:'JetBrains Mono',monospace;font-size:10.5px;
+  font-weight:600;letter-spacing:.3px;color:var(--muted);
+}
+.node-head:active{cursor:grabbing;}
+.node-head span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.del-btn{
+  background:none;border:none;color:var(--muted);font-size:14px;line-height:1;padding:0 3px;
+  cursor:pointer;border-radius:4px;
+}
+.del-btn:hover{color:var(--danger);background:none;border:none;}
+.node-body{position:relative;width:100%;height:calc(100% - 24px);display:flex;align-items:center;justify-content:center;}
+
+.pin{
+  position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;
+  align-items:center;cursor:pointer;z-index:5;
+}
+.pin-dot{
+  width:11px;height:11px;border-radius:50%;background:var(--trace);border:2px solid #06110d;
+  transition:.12s;
+}
+.pin:hover .pin-dot{background:var(--copper);transform:scale(1.25);}
+.pin.selected .pin-dot{background:var(--signal);box-shadow:0 0 0 4px rgba(242,184,75,.28);}
+.pin-label{font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted);margin-top:1px;white-space:nowrap;}
+
+/* Arduino board */
+.node-arduino .node-body{
+  background:linear-gradient(160deg,#0e2a1c,#0a1f15);border-radius:0 0 9px 9px;
+}
+.board-label{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:15px;letter-spacing:2px;color:var(--copper);opacity:.85;}
+.board-sub{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);margin-top:3px;letter-spacing:1px;}
+.usb-notch{position:absolute;left:14px;top:14px;width:26px;height:16px;background:#333;border-radius:2px;}
+.pwr-jack{position:absolute;left:14px;bottom:14px;width:22px;height:20px;background:#222;border-radius:3px;}
+
+/* LED */
+.led-bulb{width:26px;height:26px;border-radius:50% 50% 46% 46%;background:#3a1f14;border:2px solid #6b3323;transition:.15s;}
+.led-bulb.lit{background:radial-gradient(circle at 35% 30%,#fff3c4,var(--signal) 60%);border-color:var(--signal);
+  box-shadow:0 0 14px 4px rgba(242,184,75,.75),0 0 36px 10px rgba(242,184,75,.35);}
+
+/* Button */
+.btn-cap{width:34px;height:34px;border-radius:6px;background:#2b3f37;border:2px solid #47685a;
+  display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted);
+  transition:.08s;}
+.btn-cap.pressed{transform:translateY(2px);background:var(--copper-dim);border-color:var(--copper);color:#fff;}
+
+/* Potentiometer */
+.pot-body{display:flex;flex-direction:column;align-items:center;gap:4px;}
+.pot-knob-wrap{width:40px;height:40px;border-radius:50%;background:#2b3f37;border:2px solid #47685a;position:relative;}
+.pot-pointer{position:absolute;left:50%;top:50%;width:2px;height:16px;background:var(--signal);transform-origin:top center;transform:translate(-50%,0) rotate(0deg);}
+.pot-range{width:70px;accent-color:var(--copper);}
+.pot-val{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:var(--muted);}
+
+/* Buzzer */
+.buzzer-body{width:38px;height:38px;border-radius:50%;background:repeating-radial-gradient(circle,#2b3f37 0 3px,#233830 3px 6px);border:2px solid #47685a;transition:.15s;}
+.buzzer-body.active{border-color:var(--signal);box-shadow:0 0 12px 4px rgba(242,184,75,.55);}
+
+/* Servo */
+.servo-case{width:44px;height:34px;background:#2b3f37;border:2px solid #47685a;border-radius:4px;position:relative;margin-top:10px;}
+.servo-arm{position:absolute;left:50%;top:-2px;width:3px;height:26px;background:var(--copper);transform-origin:bottom center;border-radius:2px;transition:transform .12s linear;}
+.servo-hub{position:absolute;left:50%;top:-2px;width:8px;height:8px;background:#111;border-radius:50%;transform:translate(-50%,-50%);}
+
+/* DHT */
+.dht-body{display:flex;flex-direction:column;align-items:center;gap:3px;}
+.dht-case{width:34px;height:26px;background:#2b3f37;border:2px solid #47685a;border-radius:4px 4px 8px 8px;}
+.dht-sliders{display:flex;flex-direction:column;gap:2px;margin-top:2px;}
+.dht-sliders label{font-family:'JetBrains Mono',monospace;font-size:7.5px;color:var(--muted);display:flex;justify-content:space-between;gap:4px;}
+.dht-sliders input{width:64px;accent-color:var(--data);}
+
+/* LCD */
+.lcd-screen{
+  width:100%;height:100%;background:#0a2419;border:2px solid #1f4a34;border-radius:5px;
+  display:flex;flex-direction:column;justify-content:center;padding:8px 10px;gap:3px;
+}
+.lcd-line{font-family:'JetBrains Mono',monospace;font-size:12px;color:#8ef2c0;letter-spacing:1px;white-space:pre;line-height:1.3;}
+
+/* Relay */
+.relay-body{width:66px;height:40px;background:#2b3f37;border:2px solid #47685a;border-radius:5px;
+  display:flex;align-items:center;justify-content:center;gap:5px;font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted);}
+.relay-led{width:8px;height:8px;border-radius:50%;background:#3a1f14;border:1px solid #6b3323;}
+.relay-led.on{background:var(--signal);box-shadow:0 0 8px 2px rgba(242,184,75,.7);border-color:var(--signal);}
+.relay-body.energized{border-color:var(--signal);}
+
+/* RFID */
+.rfid-body{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;width:100%;}
+.rfid-plate{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--data);background:#0e2a1c;border:1px solid #1f4a34;
+  border-radius:4px;padding:10px 30px;width:70%;text-align:center;}
+.rfid-body select{font-size:9px;padding:2px 4px;border-radius:4px;background:var(--panel);color:var(--text);border:1px solid var(--border);width:90%;}
+.rfid-btns{display:flex;gap:4px;}
+.rfid-btns button{font-size:9px;padding:3px 7px;}
+.rfid-status{font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted);text-align:center;}
+
+/* Fingerprint */
+.finger-body{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;width:100%;}
+.finger-glass{width:40px;height:52px;border-radius:20px;background:radial-gradient(circle,#274a3c,#152a22);border:2px solid #47685a;transition:.15s;}
+.finger-glass.scan-flash{border-color:var(--data);box-shadow:0 0 12px 4px rgba(87,217,196,.6);}
+.finger-body select{font-size:8.5px;padding:2px 4px;border-radius:4px;background:var(--panel);color:var(--text);border:1px solid var(--border);width:95%;}
+.finger-body button{font-size:9px;padding:3px 8px;}
+.finger-status{font-family:'JetBrains Mono',monospace;font-size:8px;color:var(--muted);text-align:center;}
+
+/* TM1637 */
+.tm-screen{background:#1a0808;border:2px solid #3a1414;border-radius:5px;color:#ff3b30;font-family:'JetBrains Mono',monospace;
+  font-size:20px;letter-spacing:2px;padding:10px 12px;text-shadow:0 0 8px rgba(255,59,48,.7);}
+
+/* ADS1115 scope */
+.ads-body{display:flex;flex-direction:column;gap:6px;align-items:center;width:100%;padding:6px;}
+.ads-body canvas{background:#050d0a;border:1px solid var(--border);border-radius:4px;}
+.ads-controls{display:flex;gap:6px;align-items:center;width:100%;}
+.ads-controls select{font-size:9px;padding:2px 4px;flex-shrink:0;}
+.ads-controls input{flex:1;accent-color:var(--data);}
+
+/* GPS */
+.gps-body{display:flex;flex-direction:column;align-items:center;gap:4px;}
+.gps-icon{font-size:22px;color:var(--data);}
+.gps-readout{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:var(--muted);text-align:center;padding:0 4px;}
+
+/* Camera */
+.cam-body{display:flex;flex-direction:column;align-items:center;gap:6px;}
+.cam-lens{width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#3a5a4c,#0d1a16 70%);
+  border:3px solid #47685a;position:relative;}
+.cam-flash{position:absolute;inset:0;border-radius:50%;background:#fff;opacity:0;}
+.cam-flash.flashing{animation:camflash .25s ease-out;}
+@keyframes camflash{0%{opacity:.9;}100%{opacity:0;}}
+.rec-dot{position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#3a1f14;}
+.rec-dot.active{background:var(--danger);box-shadow:0 0 6px 2px rgba(226,96,79,.7);}
+.cam-status{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:var(--muted);}
+
+/* Resistor */
+.resistor-body{width:52px;height:16px;background:#d8c9a3;border-radius:3px;display:flex;align-items:center;justify-content:center;gap:2px;}
+.resistor-body span{width:3px;height:100%;}
+
+/* ---------- Right panel ---------- */
+#rightPanel{width:400px;flex-shrink:0;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;}
+.panel-tabhead{display:flex;border-bottom:1px solid var(--border);background:var(--panel2);flex-shrink:0;}
+.panel-tabhead div{font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:1px;padding:9px 12px;color:var(--muted);text-transform:uppercase;}
+#codeSection{flex:1.4;display:flex;flex-direction:column;min-height:0;border-bottom:1px solid var(--border);}
+#codeEditor{
+  flex:1;width:100%;background:#0a1712;color:#d7ecdf;border:none;resize:none;
+  font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:1.55;padding:12px;outline:none;
+}
+#serialSection{flex:1;display:flex;flex-direction:column;min-height:0;}
+#serialOut{
+  flex:1;overflow-y:auto;background:#050d0a;font-family:'JetBrains Mono',monospace;font-size:11.5px;
+  color:var(--data);padding:10px 12px;white-space:pre-wrap;line-height:1.6;
+}
+#serialOut .err{color:var(--danger);}
+#serialOut .sys{color:var(--muted);}
+.clear-btn{font-size:10px;padding:4px 8px;}
+
+/* ---------- Help modal ---------- */
+#helpOverlay{
+  position:fixed;inset:0;background:rgba(4,10,8,.72);display:none;align-items:center;justify-content:center;z-index:100;
+}
+#helpOverlay.open{display:flex;}
+#helpModal{
+  width:640px;max-height:80vh;overflow-y:auto;background:var(--panel);border:1px solid var(--trace-bright);
+  border-radius:12px;padding:22px 26px;
+}
+#helpModal h2{font-family:'JetBrains Mono',monospace;color:var(--copper);margin-top:0;font-size:17px;}
+#helpModal h3{font-family:'JetBrains Mono',monospace;color:var(--data);font-size:12.5px;letter-spacing:.5px;margin-bottom:6px;}
+#helpModal p, #helpModal li{font-size:13px;line-height:1.6;color:var(--text);}
+#helpModal code{background:#0a1712;padding:1px 5px;border-radius:4px;font-family:'JetBrains Mono',monospace;color:var(--signal);font-size:12px;}
+#helpModal .close-x{float:right;cursor:pointer;color:var(--muted);font-size:20px;}
+#helpModal ul{padding-left:18px;}
+
+/* scrollbars */
+::-webkit-scrollbar{width:9px;height:9px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--trace);border-radius:5px;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>IoT <span>Circuit</span> Lab</h1>
+  <div class="hdr-sep"></div>
+  <div class="controls">
+    <button id="runBtn">▶ Run</button>
+    <button id="stopBtn" disabled>■ Stop</button>
+    <button id="resetBtn">↺ Reset Board</button>
+    <select id="speedSel" title="Simulation delay speed">
+      <option value="1">1× speed</option>
+      <option value="2">2× speed</option>
+      <option value="4">4× speed</option>
+    </select>
+  </div>
+  <div class="hdr-sep"></div>
+  <div class="controls">
+    <select id="exampleSel">
+      <option value="">Load example…</option>
+      <optgroup label="Arduino basics">
+        <option value="blink">Blink LED</option>
+        <option value="button">Button toggles LED</option>
+        <option value="pot_servo">Potentiometer → Servo</option>
+        <option value="dht_lcd">DHT11 → LCD Display</option>
+        <option value="buzzer">Button-triggered Buzzer</option>
+      </optgroup>
+      <optgroup label="Raspberry Pi practicals">
+        <option value="blink_patterns">P1: LED blink patterns (GPIO)</option>
+        <option value="tm1637_clock">P3: TM1637 clock display</option>
+        <option value="ads1115_oscilloscope">P5: ADS1115 oscilloscope</option>
+        <option value="lcd_i2c_pi">P6: 16x2 LCD via I2C</option>
+        <option value="rfid_rw">P7: RFID read &amp; write</option>
+        <option value="fingerprint_basic">P8: Fingerprint sensor</option>
+        <option value="camera_capture">P9: Pi Camera capture</option>
+        <option value="home_automation">P10: Home automation</option>
+        <option value="motion_detector">P16: Motion detector</option>
+        <option value="access_control">P19: RFID+Fingerprint access control</option>
+      </optgroup>
+    </select>
+  </div>
+  <div class="spacer"></div>
+  <button id="helpBtn" title="Help">?</button>
+</header>
+
+<main>
+  <aside id="palette"></aside>
+
+  <div id="canvasWrap">
+    <div id="canvas">
+      <svg id="wireLayer"></svg>
+    </div>
+  </div>
+
+  <section id="rightPanel">
+    <div id="codeSection">
+      <div class="panel-tabhead"><div>Sketch (Arduino-style code)</div></div>
+      <textarea id="codeEditor" spellcheck="false"></textarea>
+    </div>
+    <div id="serialSection">
+      <div class="panel-tabhead" style="justify-content:space-between;display:flex;">
+        <div>Serial Monitor</div>
+        <button class="clear-btn" id="clearSerialBtn">clear</button>
+      </div>
+      <div id="serialOut"></div>
+    </div>
+  </section>
+</main>
+
+<div id="helpOverlay">
+  <div id="helpModal">
+    <span class="close-x" id="closeHelp">×</span>
+    <h2>How this lab works</h2>
+    <p>Drag components from the left palette onto the board. Click one pin, then click another pin to wire them together — click a wire to remove it. Drag a component's header to reposition it. Write Arduino-style code on the right and press <b>Run</b>.</p>
+    <h3>Supported code</h3>
+    <ul>
+      <li><code>void setup(){}</code> / <code>void loop(){}</code>, <code>pinMode</code>, <code>digitalWrite</code>, <code>digitalRead</code>, <code>analogWrite</code>, <code>analogRead</code>, <code>delay</code>, <code>millis</code></li>
+      <li><code>Serial.begin()</code>, <code>Serial.print()</code>, <code>Serial.println()</code></li>
+      <li><code>Servo</code> objects: <code>myservo.attach(pin)</code>, <code>myservo.write(angle)</code></li>
+      <li><code>DHT</code> objects: <code>dht.readTemperature()</code>, <code>dht.readHumidity()</code></li>
+      <li><code>LiquidCrystal_I2C</code>: <code>lcd.init()</code>, <code>lcd.setCursor(c,r)</code>, <code>lcd.print(text)</code>, <code>lcd.clear()</code></li>
+      <li>Basic C-style types (<code>int</code>, <code>float</code>, <code>bool</code>...) are auto-converted — write it the way you would on a real Arduino.</li>
+    </ul>
+    <h3>Wiring notes</h3>
+    <ul>
+      <li>LCD, DHT11, RFID, Fingerprint, TM1637, ADS1115, GPS and Camera don't require exact pin wiring to work in this simulation — place them and use their objects in code (<code>rfid</code>, <code>finger</code>, <code>lcd</code>, etc). This mirrors how these usually connect over I2C/SPI/UART on a real board rather than a single GPIO pin.</li>
+      <li>Connect a component's active pin (LED anode, button signal, potentiometer wiper, buzzer/relay +, servo signal) to any board's digital, analog, or GPIO pin.</li>
+      <li>Delay calls are capped at 3 real seconds each so the simulation stays responsive.</li>
+      <li>Use one board at a time (Arduino <i>or</i> Raspberry Pi) — GPIO numbers and Arduino digital pins share the same numeric space, so mixing both boards in one circuit can cause pin clashes.</li>
+    </ul>
+    <h3>Raspberry Pi practicals</h3>
+    <p>The "Load example" menu includes ready-wired versions of common Pi practicals: GPIO blink patterns, TM1637 clock, ADS1115 oscilloscope, I2C LCD, RFID read/write, fingerprint matching, Pi Camera capture, home automation, a motion detector, and a combined RFID+fingerprint access-control system with an audit log printed to the Serial Monitor.</p>
+    <p>This simulator uses the same simplified pseudocode for both boards so one engine can run either. On a real Raspberry Pi you'd write actual Python with <code>RPi.GPIO</code>/<code>gpiozero</code>, <code>mfrc522</code>, etc. — real, ready-to-run Python scripts for the software-integration practicals (Telegram, MQTT, Flask, Node-RED, system stats) are provided separately.</p>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ======================= STATE ======================= */
+let nodes = {};         // id -> {id,type,x,y,model,refs}
+let wires = [];         // {id, a:{nodeId,role}, b:{nodeId,role}}
+let nodeCounter = 0;
+let wireCounter = 0;
+let selectedPin = null;  // {nodeId, role}
+let wireMapCache = null; // arduinoPinNumber -> {nodeId, type}
+let simRunning = false;
+let simSpeed = 1;
+let simDigitalPins = {};
+let simPinModes = {};
+let simStartTime = 0;
+
+const canvas = document.getElementById('canvas');
+const wireLayer = document.getElementById('wireLayer');
+const serialOut = document.getElementById('serialOut');
+const codeEditor = document.getElementById('codeEditor');
+
+/* ======================= COMPONENT DEFINITIONS ======================= */
+
+function arduinoPins() {
+  const pins = [];
+  for (let i = 0; i <= 13; i++) {
+    pins.push({ role: 'D' + i, short: '' + i, label: 'Digital ' + i, x: 34 + i * 30, y: 0 });
+  }
+  const bottom = ['5V', 'GND', 'A0', 'A1', 'A2', 'A3', 'A4', 'A5'];
+  bottom.forEach((name, i) => {
+    pins.push({ role: name, short: name, label: name, x: 30 + i * 55, y: 146 });
+  });
+  return pins;
+}
+
+function raspiPins() {
+  const pins = [];
+  const top = ['GPIO2', 'GPIO3', 'GPIO4', 'GPIO17', 'GPIO27', 'GPIO22', 'GPIO10', 'GPIO9', 'GPIO11', 'GPIO5', 'GPIO6', 'GPIO13', 'GPIO19', 'GPIO26'];
+  top.forEach((name, i) => {
+    pins.push({ role: name, short: name.replace('GPIO', ''), label: 'BCM ' + name.replace('GPIO', ''), x: 34 + i * 32, y: 0 });
+  });
+  const bottom = ['5V', 'GND', '3V3', 'GPIO14', 'GPIO15', 'GPIO18', 'GPIO23', 'GPIO24', 'GPIO25'];
+  bottom.forEach((name, i) => {
+    pins.push({ role: name, short: name.replace('GPIO', ''), label: name.startsWith('GPIO') ? 'BCM ' + name.replace('GPIO', '') : name, x: 30 + i * 50, y: 156 });
+  });
+  return pins;
+}
+
+const COMPONENT_DEFS = {
+  arduino: {
+    label: 'Arduino Uno', w: 480, h: 146, signalRole: null,
+    pins: arduinoPins(),
+    body: () => `
+      <div class="usb-notch"></div>
+      <div class="pwr-jack"></div>
+      <div style="text-align:center;">
+        <div class="board-label">ARDUINO UNO</div>
+        <div class="board-sub">R3 · ATmega328P</div>
+      </div>`,
+    afterMount: () => {},
+    update: () => {}
+  },
+  raspi: {
+    label: 'Raspberry Pi', w: 456, h: 156, signalRole: null,
+    pins: raspiPins(),
+    body: () => `
+      <div class="usb-notch" style="left:auto;right:14px;"></div>
+      <div class="pwr-jack"></div>
+      <div style="text-align:center;">
+        <div class="board-label" style="color:var(--data);">RASPBERRY PI</div>
+        <div class="board-sub">40-pin header · BCM numbering</div>
+      </div>`,
+    afterMount: () => {},
+    update: () => {}
+  },
+  led: {
+    label: 'LED', w: 56, h: 88, signalRole: 'anode',
+    pins: [
+      { role: 'anode', short: '+', label: 'Anode (+)', x: 16, y: 88 },
+      { role: 'cathode', short: '-', label: 'Cathode (-)', x: 40, y: 88 }
+    ],
+    body: () => `<div class="led-bulb" data-ref="bulb"></div>`,
+    afterMount: () => {},
+    update: (n) => {
+      n.refs.bulb.classList.toggle('lit', !!n.model.on);
+      const b = n.model.brightness || (n.model.on ? 255 : 0);
+      n.refs.bulb.style.opacity = n.model.on ? Math.max(.35, b / 255) : 1;
+    },
+    defaultModel: () => ({ on: false, brightness: 0 })
+  },
+  button: {
+    label: 'Push Button', w: 70, h: 88, signalRole: 'signal',
+    pins: [
+      { role: 'signal', short: 'S', label: 'Signal', x: 16, y: 88 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 54, y: 88 }
+    ],
+    body: () => `<div class="btn-cap" data-ref="cap">PUSH</div>`,
+    afterMount: (n) => {
+      const press = (v) => { n.model.pressed = v; renderNode(n.id); invalidateWireMap(); };
+      const cap = n.refs.cap;
+      cap.addEventListener('pointerdown', (e) => { e.stopPropagation(); press(true); });
+      window.addEventListener('pointerup', () => { if (n.model.pressed) press(false); });
+      cap.addEventListener('pointerleave', () => {});
+    },
+    update: (n) => { n.refs.cap.classList.toggle('pressed', !!n.model.pressed); },
+    defaultModel: () => ({ pressed: false })
+  },
+  pot: {
+    label: 'Potentiometer', w: 90, h: 108, signalRole: 'wiper',
+    pins: [
+      { role: 'gnd', short: 'G', label: 'GND', x: 14, y: 108 },
+      { role: 'wiper', short: 'W', label: 'Wiper (signal)', x: 45, y: 108 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 76, y: 108 }
+    ],
+    body: (id) => `
+      <div class="pot-body">
+        <div class="pot-knob-wrap"><div class="pot-pointer" data-ref="pointer"></div></div>
+        <input class="pot-range" type="range" min="0" max="1023" value="512" data-ref="range">
+        <div class="pot-val" data-ref="val">512</div>
+      </div>`,
+    afterMount: (n) => {
+      n.refs.range.addEventListener('pointerdown', (e) => e.stopPropagation());
+      n.refs.range.addEventListener('input', (e) => {
+        n.model.value = parseInt(e.target.value, 10);
+        renderNode(n.id);
+      });
+    },
+    update: (n) => {
+      n.refs.val.textContent = n.model.value;
+      n.refs.range.value = n.model.value;
+      const deg = (n.model.value / 1023) * 270 - 135;
+      n.refs.pointer.style.transform = `translate(-50%,0) rotate(${deg}deg)`;
+    },
+    defaultModel: () => ({ value: 512 })
+  },
+  buzzer: {
+    label: 'Buzzer', w: 70, h: 88, signalRole: 'positive',
+    pins: [
+      { role: 'positive', short: '+', label: 'Positive', x: 18, y: 88 },
+      { role: 'negative', short: '-', label: 'Negative', x: 52, y: 88 }
+    ],
+    body: () => `<div class="buzzer-body" data-ref="body"></div>`,
+    afterMount: () => {},
+    update: (n) => { n.refs.body.classList.toggle('active', !!n.model.on); },
+    defaultModel: () => ({ on: false })
+  },
+  relay: {
+    label: 'Relay Module', w: 80, h: 88, signalRole: 'signal',
+    pins: [
+      { role: 'signal', short: 'S', label: 'Signal (IN)', x: 18, y: 88 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 40, y: 88 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 62, y: 88 }
+    ],
+    body: () => `<div class="relay-body" data-ref="body"><span class="relay-led" data-ref="led"></span>RELAY</div>`,
+    afterMount: () => {},
+    update: (n) => {
+      n.refs.body.classList.toggle('energized', !!n.model.on);
+      n.refs.led.classList.toggle('on', !!n.model.on);
+    },
+    defaultModel: () => ({ on: false })
+  },
+  servo: {
+    label: 'Servo Motor', w: 92, h: 108, signalRole: 'signal',
+    pins: [
+      { role: 'signal', short: 'S', label: 'Signal', x: 18, y: 108 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 46, y: 108 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 74, y: 108 }
+    ],
+    body: () => `
+      <div class="servo-case">
+        <div class="servo-arm" data-ref="arm"></div>
+        <div class="servo-hub"></div>
+      </div>`,
+    afterMount: () => {},
+    update: (n) => {
+      const angle = (n.model.angle || 0) - 90;
+      n.refs.arm.style.transform = `rotate(${angle}deg)`;
+    },
+    defaultModel: () => ({ angle: 90 })
+  },
+  dht11: {
+    label: 'DHT11 Sensor', w: 88, h: 130, signalRole: 'data',
+    pins: [
+      { role: 'data', short: 'D', label: 'Data', x: 16, y: 130 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 44, y: 130 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 72, y: 130 }
+    ],
+    body: (id) => `
+      <div class="dht-body">
+        <div class="dht-case"></div>
+        <div class="dht-sliders">
+          <label>Temp <span data-ref="tLbl">25°C</span></label>
+          <input type="range" min="0" max="50" value="25" data-ref="tRange">
+          <label>Hum <span data-ref="hLbl">50%</span></label>
+          <input type="range" min="10" max="95" value="50" data-ref="hRange">
+        </div>
+      </div>`,
+    afterMount: (n) => {
+      [n.refs.tRange, n.refs.hRange].forEach(el => el.addEventListener('pointerdown', e => e.stopPropagation()));
+      n.refs.tRange.addEventListener('input', e => { n.model.temp = parseInt(e.target.value, 10); renderNode(n.id); });
+      n.refs.hRange.addEventListener('input', e => { n.model.hum = parseInt(e.target.value, 10); renderNode(n.id); });
+    },
+    update: (n) => {
+      n.refs.tLbl.textContent = n.model.temp + '°C';
+      n.refs.hLbl.textContent = n.model.hum + '%';
+    },
+    defaultModel: () => ({ temp: 25, hum: 50 })
+  },
+  lcd: {
+    label: 'LCD 16x2 (I2C)', w: 230, h: 108, signalRole: null,
+    pins: [
+      { role: 'gnd', short: 'G', label: 'GND', x: 16, y: 108 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 44, y: 108 },
+      { role: 'sda', short: 'D', label: 'SDA', x: 72, y: 108 },
+      { role: 'scl', short: 'C', label: 'SCL', x: 100, y: 108 }
+    ],
+    body: () => `
+      <div class="lcd-screen">
+        <div class="lcd-line" data-ref="l0"></div>
+        <div class="lcd-line" data-ref="l1"></div>
+      </div>`,
+    afterMount: () => {},
+    update: (n) => {
+      n.refs.l0.textContent = (n.model.lines[0] || '').padEnd(16, ' ');
+      n.refs.l1.textContent = (n.model.lines[1] || '').padEnd(16, ' ');
+    },
+    defaultModel: () => ({ lines: ['', ''] })
+  },
+  rfid: {
+    label: 'RFID Reader (RC522)', w: 190, h: 150, signalRole: null,
+    pins: [
+      { role: 'sda', short: 'SDA', label: 'SDA (CE0)', x: 20, y: 150 },
+      { role: 'sck', short: 'SCK', label: 'SCK', x: 55, y: 150 },
+      { role: 'mosi', short: 'MOSI', label: 'MOSI', x: 90, y: 150 },
+      { role: 'miso', short: 'MISO', label: 'MISO', x: 125, y: 150 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 160, y: 150 }
+    ],
+    body: (id) => `
+      <div class="rfid-body">
+        <div class="rfid-plate">RC522</div>
+        <select data-ref="cardSel">
+          <option value="A1B2C3D4">Card A1B2C3D4</option>
+          <option value="F5E6D7C8">Card F5E6D7C8</option>
+          <option value="99887766">Card 99887766</option>
+        </select>
+        <div class="rfid-btns">
+          <button data-ref="presentBtn" type="button">Present</button>
+          <button data-ref="removeBtn" type="button">Remove</button>
+        </div>
+        <div class="rfid-status" data-ref="status">No card present</div>
+      </div>`,
+    afterMount: (n) => {
+      n.refs.cardSel.addEventListener('pointerdown', e => e.stopPropagation());
+      n.refs.cardSel.addEventListener('change', e => { n.model.selectedUid = e.target.value; });
+      n.refs.presentBtn.addEventListener('click', (e) => { e.stopPropagation(); n.model.present = true; n.model.uid = n.model.selectedUid; renderNode(n.id); });
+      n.refs.removeBtn.addEventListener('click', (e) => { e.stopPropagation(); n.model.present = false; renderNode(n.id); });
+    },
+    update: (n) => {
+      n.refs.status.textContent = n.model.present ? ('Card present: ' + n.model.uid + (n.model.memory ? ' | mem: ' + n.model.memory : '')) : 'No card present';
+    },
+    defaultModel: () => ({ present: false, uid: null, selectedUid: 'A1B2C3D4', memory: '' })
+  },
+  fingerprint: {
+    label: 'Fingerprint Sensor', w: 170, h: 150, signalRole: null,
+    pins: [
+      { role: 'tx', short: 'TX', label: 'TX', x: 20, y: 150 },
+      { role: 'rx', short: 'RX', label: 'RX', x: 60, y: 150 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 100, y: 150 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 140, y: 150 }
+    ],
+    body: (id) => `
+      <div class="finger-body">
+        <div class="finger-glass" data-ref="glass"></div>
+        <select data-ref="outcomeSel">
+          <option value="match">Next scan: Match (ID 1)</option>
+          <option value="match2">Next scan: Match (ID 2)</option>
+          <option value="nomatch">Next scan: No match</option>
+        </select>
+        <button data-ref="scanBtn" type="button">Scan Finger</button>
+        <div class="finger-status" data-ref="status">Ready</div>
+      </div>`,
+    afterMount: (n) => {
+      n.refs.outcomeSel.addEventListener('pointerdown', e => e.stopPropagation());
+      n.refs.outcomeSel.addEventListener('change', e => { n.model.nextOutcome = e.target.value; });
+      n.refs.scanBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        n.model.scanning = true;
+        n.refs.glass.classList.add('scan-flash');
+        renderNode(n.id);
+        setTimeout(() => {
+          n.model.scanning = false;
+          n.refs.glass.classList.remove('scan-flash');
+          if (n.model.nextOutcome === 'match') n.model.lastResult = 1;
+          else if (n.model.nextOutcome === 'match2') n.model.lastResult = 2;
+          else n.model.lastResult = -1;
+          renderNode(n.id);
+        }, 350);
+      });
+    },
+    update: (n) => {
+      n.refs.status.textContent = n.model.scanning ? 'Scanning…' :
+        (n.model.lastResult == null ? 'Ready' : n.model.lastResult > 0 ? ('Matched ID ' + n.model.lastResult) : 'No match found');
+    },
+    defaultModel: () => ({ scanning: false, nextOutcome: 'match', lastResult: null })
+  },
+  tm1637: {
+    label: 'TM1637 Display', w: 130, h: 96, signalRole: null,
+    pins: [
+      { role: 'clk', short: 'CLK', label: 'CLK', x: 20, y: 96 },
+      { role: 'dio', short: 'DIO', label: 'DIO', x: 55, y: 96 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 90, y: 96 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 115, y: 96 }
+    ],
+    body: () => `<div class="tm-screen" data-ref="screen">--:--</div>`,
+    afterMount: () => {},
+    update: (n) => { n.refs.screen.textContent = n.model.text || '--:--'; },
+    defaultModel: () => ({ text: '--:--' })
+  },
+  ads1115: {
+    label: 'ADS1115 + Scope', w: 260, h: 190, signalRole: null,
+    pins: [
+      { role: 'sda', short: 'SDA', label: 'SDA', x: 20, y: 190 },
+      { role: 'scl', short: 'SCL', label: 'SCL', x: 55, y: 190 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 90, y: 190 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 125, y: 190 }
+    ],
+    body: (id) => `
+      <div class="ads-body">
+        <canvas data-ref="scope" width="230" height="80"></canvas>
+        <div class="ads-controls">
+          <select data-ref="waveSel">
+            <option value="sine">Sine wave</option>
+            <option value="square">Square wave</option>
+            <option value="triangle">Triangle wave</option>
+            <option value="dc">DC (manual)</option>
+          </select>
+          <input type="range" min="0" max="1023" value="512" data-ref="manual" title="Manual level">
+        </div>
+      </div>`,
+    afterMount: (n) => {
+      n.refs.waveSel.addEventListener('pointerdown', e => e.stopPropagation());
+      n.refs.manual.addEventListener('pointerdown', e => e.stopPropagation());
+      n.refs.waveSel.addEventListener('change', e => { n.model.wave = e.target.value; });
+      n.refs.manual.addEventListener('input', e => { n.model.manual = parseInt(e.target.value, 10); });
+      n.model.samples = [];
+      n.model.t0 = Date.now();
+    },
+    update: (n) => {
+      const ctx = n.refs.scope.getContext('2d');
+      ctx.clearRect(0, 0, 230, 80);
+      ctx.strokeStyle = '#2c5342'; ctx.lineWidth = 1;
+      for (let gy = 0; gy <= 80; gy += 20) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(230, gy); ctx.stroke(); }
+      const samples = n.model.samples;
+      if (samples.length > 1) {
+        ctx.strokeStyle = '#57d9c4'; ctx.lineWidth = 2; ctx.beginPath();
+        samples.forEach((v, i) => {
+          const x = (i / (samples.length - 1)) * 230;
+          const y = 80 - (v / 1023) * 80;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+    },
+    defaultModel: () => ({ wave: 'sine', manual: 512, samples: [], t0: Date.now() })
+  },
+  gps: {
+    label: 'GPS Module', w: 150, h: 120, signalRole: null,
+    pins: [
+      { role: 'tx', short: 'TX', label: 'TX', x: 20, y: 120 },
+      { role: 'rx', short: 'RX', label: 'RX', x: 60, y: 120 },
+      { role: 'vcc', short: 'V', label: 'VCC', x: 100, y: 120 },
+      { role: 'gnd', short: 'G', label: 'GND', x: 130, y: 120 }
+    ],
+    body: () => `
+      <div class="gps-body">
+        <div class="gps-icon">◎</div>
+        <div class="gps-readout" data-ref="readout">Acquiring fix…</div>
+      </div>`,
+    afterMount: (n) => {
+      n.model.lat = 19.0330; n.model.lng = 73.0297; n.model.sats = 4; n.model.fixed = false;
+      n.model._iv = setInterval(() => {
+        n.model.lat += (Math.random() - 0.5) * 0.0006;
+        n.model.lng += (Math.random() - 0.5) * 0.0006;
+        n.model.sats = 4 + Math.floor(Math.random() * 6);
+        n.model.fixed = n.model.sats >= 5;
+        renderNode(n.id);
+      }, 1200);
+    },
+    update: (n) => {
+      n.refs.readout.textContent = n.model.fixed
+        ? `${n.model.lat.toFixed(4)}, ${n.model.lng.toFixed(4)} · ${n.model.sats} sats`
+        : `No fix · ${n.model.sats} sats`;
+    },
+    defaultModel: () => ({ lat: 19.0330, lng: 73.0297, sats: 4, fixed: false })
+  },
+  camera: {
+    label: 'Pi Camera', w: 150, h: 130, signalRole: null,
+    pins: [{ role: 'csi', short: 'CSI', label: 'Camera ribbon', x: 75, y: 130 }],
+    body: () => `
+      <div class="cam-body">
+        <div class="cam-lens" data-ref="lens"><div class="cam-flash" data-ref="flash"></div><span data-ref="recDot" class="rec-dot"></span></div>
+        <div class="cam-status" data-ref="status">Idle</div>
+      </div>`,
+    afterMount: () => {},
+    update: (n) => {
+      n.refs.recDot.classList.toggle('active', !!n.model.recording);
+      n.refs.status.textContent = n.model.recording ? 'Recording…' : (n.model.lastAction || 'Idle');
+    },
+    defaultModel: () => ({ recording: false, lastAction: 'Idle' })
+  },
+  resistor: {
+    label: 'Resistor', w: 66, h: 40, signalRole: null,
+    pins: [
+      { role: 'p1', short: '1', label: 'Terminal 1', x: 10, y: 40 },
+      { role: 'p2', short: '2', label: 'Terminal 2', x: 56, y: 40 }
+    ],
+    body: () => `<div class="resistor-body">
+        <span style="background:#8b5a2b"></span><span style="background:#111"></span>
+        <span style="background:#c0392b"></span><span style="background:#c9a227"></span>
+      </div>`,
+    afterMount: () => {},
+    update: () => {},
+    defaultModel: () => ({})
+  }
+};
+
+const PALETTE = [
+  { section: 'Boards', items: ['arduino', 'raspi'] },
+  { section: 'Inputs', items: ['button', 'pot'] },
+  { section: 'Outputs', items: ['led', 'buzzer', 'servo', 'relay'] },
+  { section: 'Sensors & Display', items: ['dht11', 'lcd', 'tm1637', 'ads1115', 'gps'] },
+  { section: 'Identity & Vision', items: ['rfid', 'fingerprint', 'camera'] },
+  { section: 'Passive', items: ['resistor'] }
+];
+
+const ICONS = {
+  arduino: '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="7" width="20" height="10" rx="2" stroke="#c9794a" stroke-width="1.6"/><circle cx="7" cy="12" r="1.4" fill="#c9794a"/><circle cx="17" cy="12" r="1.4" fill="#c9794a"/></svg>',
+  led: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 3a6 6 0 016 6c0 3-2 4.5-2 7H8c0-2.5-2-4-2-7a6 6 0 016-6z" stroke="#f2b84b" stroke-width="1.6"/><path d="M9 20h6M10 22h4" stroke="#f2b84b" stroke-width="1.6"/></svg>',
+  button: '<svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="3" stroke="#57d9c4" stroke-width="1.6"/><circle cx="12" cy="12" r="4" stroke="#57d9c4" stroke-width="1.6"/></svg>',
+  pot: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="#57d9c4" stroke-width="1.6"/><path d="M12 12l4-3" stroke="#57d9c4" stroke-width="1.6"/></svg>',
+  buzzer: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="#f2b84b" stroke-width="1.6"/><circle cx="12" cy="12" r="3" stroke="#f2b84b" stroke-width="1.6"/></svg>',
+  servo: '<svg viewBox="0 0 24 24" fill="none"><rect x="5" y="9" width="14" height="10" rx="2" stroke="#c9794a" stroke-width="1.6"/><path d="M12 9V3" stroke="#c9794a" stroke-width="1.6"/></svg>',
+  dht11: '<svg viewBox="0 0 24 24" fill="none"><rect x="7" y="3" width="10" height="14" rx="3" stroke="#57d9c4" stroke-width="1.6"/><path d="M9 21h6" stroke="#57d9c4" stroke-width="1.6"/></svg>',
+  lcd: '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="6" width="20" height="12" rx="2" stroke="#8ef2c0" stroke-width="1.6"/><path d="M5 10h4M5 14h9" stroke="#8ef2c0" stroke-width="1.2"/></svg>',
+  resistor: '<svg viewBox="0 0 24 24" fill="none"><path d="M2 12h4l2-5 3 10 3-10 3 10 2-5h3" stroke="#d8c9a3" stroke-width="1.6"/></svg>',
+  raspi: '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="7" width="20" height="10" rx="2" stroke="#57d9c4" stroke-width="1.6"/><circle cx="7" cy="12" r="1.4" fill="#57d9c4"/><circle cx="17" cy="12" r="1.4" fill="#57d9c4"/></svg>',
+  relay: '<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="12" rx="2" stroke="#f2b84b" stroke-width="1.6"/><circle cx="8" cy="12" r="1.6" fill="#f2b84b"/></svg>',
+  rfid: '<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="6" width="18" height="12" rx="2" stroke="#57d9c4" stroke-width="1.6"/><path d="M7 12a2 2 0 014 0M6 9a5 5 0 0110 0" stroke="#57d9c4" stroke-width="1.3"/></svg>',
+  fingerprint: '<svg viewBox="0 0 24 24" fill="none"><path d="M12 3a6 6 0 00-6 6v3a6 6 0 0012 0V9a6 6 0 00-6-6z" stroke="#57d9c4" stroke-width="1.4"/><path d="M9 12v1a3 3 0 006 0v-1" stroke="#57d9c4" stroke-width="1.2"/></svg>',
+  tm1637: '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="8" width="20" height="8" rx="1.5" stroke="#e2604f" stroke-width="1.6"/><path d="M7 12h.01M12 12h.01M17 12h.01" stroke="#e2604f" stroke-width="2"/></svg>',
+  ads1115: '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="4" width="20" height="16" rx="2" stroke="#57d9c4" stroke-width="1.6"/><path d="M4 14l4-6 4 8 4-10 4 6" stroke="#57d9c4" stroke-width="1.3"/></svg>',
+  gps: '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="10" r="3" stroke="#57d9c4" stroke-width="1.6"/><path d="M12 21s7-6.5 7-11a7 7 0 10-14 0c0 4.5 7 11 7 11z" stroke="#57d9c4" stroke-width="1.4"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="7" width="20" height="13" rx="2" stroke="#c9794a" stroke-width="1.6"/><circle cx="12" cy="13.5" r="4" stroke="#c9794a" stroke-width="1.6"/><path d="M8 7l1.5-3h5L16 7" stroke="#c9794a" stroke-width="1.6"/></svg>'
+};
+
+/* ======================= NODE CREATION / RENDERING ======================= */
+
+function addNode(type, x, y) {
+  const id = type + '-' + (++nodeCounter);
+  const def = COMPONENT_DEFS[type];
+  const model = def.defaultModel ? def.defaultModel() : {};
+  nodes[id] = { id, type, x, y, model, refs: {} };
+  const el = document.createElement('div');
+  el.className = 'node node-' + type;
+  el.style.width = def.w + 'px';
+  el.style.height = def.h + 'px';
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  el.dataset.id = id;
+  el.innerHTML = `
+    <div class="node-head" data-role="drag-handle"><span>${def.label}</span><button class="del-btn">×</button></div>
+    <div class="node-body">${def.body(id)}</div>
+    ${def.pins.map(p => `<div class="pin" data-role="${p.role}" style="left:${p.x}px;top:${p.y}px" title="${p.label}"><span class="pin-dot"></span><span class="pin-label">${p.short}</span></div>`).join('')}
+  `;
+  canvas.appendChild(el);
+  nodes[id].el = el;
+
+  // collect refs
+  el.querySelectorAll('[data-ref]').forEach(r => { nodes[id].refs[r.dataset.ref] = r; });
+
+  // drag
+  const handle = el.querySelector('[data-role="drag-handle"]');
+  handle.addEventListener('pointerdown', (e) => startDrag(e, id));
+
+  // delete
+  el.querySelector('.del-btn').addEventListener('click', (e) => { e.stopPropagation(); removeNode(id); });
+
+  // pins
+  el.querySelectorAll('.pin').forEach(pinEl => {
+    pinEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    pinEl.addEventListener('click', (e) => { e.stopPropagation(); handlePinClick(id, pinEl.dataset.role, pinEl); });
+  });
+
+  if (def.afterMount) def.afterMount(nodes[id]);
+  renderNode(id);
+  return id;
+}
+
+function renderNode(id) {
+  const n = nodes[id];
+  if (!n) return;
+  const def = COMPONENT_DEFS[n.type];
+  if (def.update) def.update(n);
+}
+
+function removeNode(id) {
+  const n = nodes[id];
+  if (!n) return;
+  if (n.model && n.model._iv) clearInterval(n.model._iv);
+  wires = wires.filter(w => {
+    const hit = w.a.nodeId === id || w.b.nodeId === id;
+    return !hit;
+  });
+  n.el.remove();
+  delete nodes[id];
+  if (selectedPin && selectedPin.nodeId === id) selectedPin = null;
+  invalidateWireMap();
+  redrawWires();
+}
+
+function clearCanvas() {
+  Object.keys(nodes).forEach(id => {
+    if (nodes[id].model && nodes[id].model._iv) clearInterval(nodes[id].model._iv);
+    nodes[id].el.remove();
+  });
+  nodes = {};
+  wires = [];
+  selectedPin = null;
+  invalidateWireMap();
+  redrawWires();
+}
+
+/* ======================= DRAG ======================= */
+let dragState = null;
+function startDrag(e, id) {
+  const n = nodes[id];
+  dragState = { id, mouseX: e.clientX, mouseY: e.clientY, nodeX: n.x, nodeY: n.y };
+  window.addEventListener('pointermove', onDrag);
+  window.addEventListener('pointerup', endDrag);
+}
+function onDrag(e) {
+  if (!dragState) return;
+  const n = nodes[dragState.id];
+  if (!n) return;
+  const dx = e.clientX - dragState.mouseX;
+  const dy = e.clientY - dragState.mouseY;
+  n.x = Math.max(0, dragState.nodeX + dx);
+  n.y = Math.max(0, dragState.nodeY + dy);
+  n.el.style.left = n.x + 'px';
+  n.el.style.top = n.y + 'px';
+  redrawWires();
+}
+function endDrag() {
+  dragState = null;
+  window.removeEventListener('pointermove', onDrag);
+  window.removeEventListener('pointerup', endDrag);
+}
+
+/* ======================= WIRING ======================= */
+function handlePinClick(nodeId, role, pinEl) {
+  if (selectedPin && selectedPin.nodeId === nodeId && selectedPin.role === role) {
+    pinEl.classList.remove('selected');
+    selectedPin = null;
+    return;
+  }
+  if (!selectedPin) {
+    selectedPin = { nodeId, role, el: pinEl };
+    pinEl.classList.add('selected');
+    return;
+  }
+  // second pin -> make wire
+  if (selectedPin.nodeId === nodeId && selectedPin.role === role) return;
+  addWire(selectedPin.nodeId, selectedPin.role, nodeId, role);
+  selectedPin.el.classList.remove('selected');
+  selectedPin = null;
+}
+
+function addWire(nodeIdA, roleA, nodeIdB, roleB) {
+  const exists = wires.some(w =>
+    (w.a.nodeId === nodeIdA && w.a.role === roleA && w.b.nodeId === nodeIdB && w.b.role === roleB) ||
+    (w.a.nodeId === nodeIdB && w.a.role === roleB && w.b.nodeId === nodeIdA && w.b.role === roleA)
+  );
+  if (exists) return;
+  wires.push({ id: 'w' + (++wireCounter), a: { nodeId: nodeIdA, role: roleA }, b: { nodeId: nodeIdB, role: roleB } });
+  invalidateWireMap();
+  redrawWires();
+}
+
+function removeWire(wireId) {
+  wires = wires.filter(w => w.id !== wireId);
+  invalidateWireMap();
+  redrawWires();
+}
+
+function pinCenter(nodeId, role) {
+  const n = nodes[nodeId];
+  if (!n) return null;
+  const def = COMPONENT_DEFS[n.type];
+  const p = def.pins.find(p => p.role === role);
+  if (!p) return null;
+  return { x: n.x + p.x, y: n.y + p.y };
+}
+
+function redrawWires() {
+  wireLayer.innerHTML = '';
+  wires.forEach(w => {
+    const p1 = pinCenter(w.a.nodeId, w.a.role);
+    const p2 = pinCenter(w.b.nodeId, w.b.role);
+    if (!p1 || !p2) return;
+    const mx = (p1.x + p2.x) / 2;
+    const d = `M ${p1.x} ${p1.y} Q ${mx} ${p1.y}, ${mx} ${(p1.y + p2.y) / 2} T ${p2.x} ${p2.y}`;
+    const hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    hit.setAttribute('d', d);
+    hit.setAttribute('class', 'wire-hit');
+    hit.addEventListener('click', () => removeWire(w.id));
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    line.setAttribute('d', d);
+    line.setAttribute('class', 'wire-line ' + wireStateClass(w));
+    wireLayer.appendChild(hit);
+    wireLayer.appendChild(line);
+  });
+}
+
+function wireStateClass(w) {
+  const a = nodes[w.a.nodeId], b = nodes[w.b.nodeId];
+  let boardType = null, role = null;
+  if (a && isBoardPinRole(a.type, w.a.role)) { boardType = a.type; role = w.a.role; }
+  else if (b && isBoardPinRole(b.type, w.b.role)) { boardType = b.type; role = w.b.role; }
+  if (!boardType) return '';
+  const pin = pinRoleToNumber(boardType, role);
+  const isAnalog = boardType === 'arduino' && role[0] === 'A';
+  if (isAnalog) return 'active-data';
+  if (simDigitalPins[pin]) return 'active-high';
+  return '';
+}
+
+// Board registry: each board type has its own pin-naming pattern and numeric mapping.
+// Arduino: D0-D13 -> 0-13, A0-A5 -> 14-19. Raspberry Pi: GPIOn -> literal BCM number n.
+const BOARDS = {
+  arduino: {
+    test: (role) => /^(D\d+|A\d)$/.test(role),
+    toNum: (role) => role[0] === 'D' ? parseInt(role.slice(1), 10) : 14 + parseInt(role.slice(1), 10)
+  },
+  raspi: {
+    test: (role) => /^GPIO\d+$/.test(role),
+    toNum: (role) => parseInt(role.slice(4), 10)
+  }
+};
+
+function isBoardPinRole(nodeType, role) {
+  const b = BOARDS[nodeType];
+  return !!(b && b.test(role));
+}
+
+function getArduinoPinNumberForWire(w) {
+  const a = nodes[w.a.nodeId], b = nodes[w.b.nodeId];
+  if (a && isBoardPinRole(a.type, w.a.role)) return pinRoleToNumber(a.type, w.a.role);
+  if (b && isBoardPinRole(b.type, w.b.role)) return pinRoleToNumber(b.type, w.b.role);
+  return null;
+}
+
+function pinRoleToNumber(boardType, role) {
+  const b = BOARDS[boardType];
+  return b ? b.toNum(role) : null;
+}
+
+function invalidateWireMap() { wireMapCache = null; redrawWires(); }
+
+function getWireMap() {
+  if (wireMapCache) return wireMapCache;
+  const map = {};
+  wires.forEach(w => {
+    const a = nodes[w.a.nodeId], b = nodes[w.b.nodeId];
+    if (!a || !b) return;
+    tryPair(a, w.a.role, b, w.b.role, map);
+    tryPair(b, w.b.role, a, w.a.role, map);
+  });
+  wireMapCache = map;
+  return map;
+}
+function tryPair(ardNode, ardRole, otherNode, otherRole, map) {
+  if (!isBoardPinRole(ardNode.type, ardRole)) return;
+  const def = COMPONENT_DEFS[otherNode.type];
+  if (def && def.signalRole && def.signalRole === otherRole) {
+    map[pinRoleToNumber(ardNode.type, ardRole)] = { nodeId: otherNode.id, type: otherNode.type };
+  }
+}
+
+function findWired(pin, type) {
+  const map = getWireMap();
+  const t = map[pin];
+  if (t && t.type === type) return nodes[t.nodeId];
+  return null;
+}
+function getFirstNodeOfType(type) {
+  return Object.values(nodes).find(n => n.type === type) || null;
+}
+
+/* ======================= PALETTE ======================= */
+function buildPalette() {
+  const root = document.getElementById('palette');
+  PALETTE.forEach(sec => {
+    const wrap = document.createElement('div');
+    wrap.className = 'pal-section';
+    wrap.innerHTML = `<p class="pal-title">${sec.section}</p>`;
+    sec.items.forEach(type => {
+      const def = COMPONENT_DEFS[type];
+      const item = document.createElement('div');
+      item.className = 'pal-item';
+      item.draggable = true;
+      item.innerHTML = `<span class="pal-icon">${ICONS[type]}</span><span>${def.label}</span>`;
+      item.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', type); });
+      item.addEventListener('click', () => {
+        const rect = canvas.getBoundingClientRect();
+        addNode(type, 60 + Math.random() * 200, 220 + Math.random() * 300);
+      });
+      wrap.appendChild(item);
+    });
+    root.appendChild(wrap);
+  });
+}
+
+canvas.addEventListener('dragover', (e) => e.preventDefault());
+canvas.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const type = e.dataTransfer.getData('text/plain');
+  if (!COMPONENT_DEFS[type]) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left + canvas.parentElement.scrollLeft - 30;
+  const y = e.clientY - rect.top + canvas.parentElement.scrollTop - 20;
+  addNode(type, Math.max(0, x), Math.max(0, y));
+});
+
+/* ======================= SERIAL MONITOR ======================= */
+function appendSerial(text, cls) {
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = text;
+  serialOut.appendChild(line);
+  serialOut.scrollTop = serialOut.scrollHeight;
+}
+document.getElementById('clearSerialBtn').addEventListener('click', () => { serialOut.innerHTML = ''; });
+
+/* ======================= TRANSPILER ======================= */
+function transpileArduinoCode(src) {
+  let code = src;
+  code = code.replace(/^\s*#include.*$/gm, '');
+  code = code.replace(/^\s*#define\s+(\w+)\s+(.+)$/gm, 'const $1 = $2;');
+
+  const definedFunctions = [];
+  code = code.replace(
+    /\b(?:void|int|float|double|long|byte|char|bool|String|unsigned\s+long|unsigned\s+int)\s+(\w+)\s*\(([^)]*)\)\s*\{/g,
+    (m, name, args) => {
+      const cleanArgs = args
+        .replace(/\b(?:int|float|double|long|byte|char|bool|String|unsigned\s+long|unsigned\s+int|short)\s+/g, '')
+        .trim();
+      definedFunctions.push(name);
+      // Every function is made async so that any delay() call inside it (even in a
+      // user-defined helper, not just setup/loop) actually blocks as expected.
+      return `async function ${name}(${cleanArgs}) {`;
+    }
+  );
+
+  const OBJECT_CLASSES = ['Servo', 'DHT', 'LiquidCrystal_I2C', 'RFID', 'Fingerprint', 'TM1637', 'ADS1115', 'GPS', 'PiCamera'];
+  OBJECT_CLASSES.forEach((name) => {
+    code = code.replace(new RegExp('\\b' + name + '\\s+(\\w+)\\s*;', 'g'), `let $1 = new ${name}();`);
+    code = code.replace(new RegExp('\\b' + name + '\\s+(\\w+)\\s*\\(([^)]*)\\)\\s*;', 'g'), `let $1 = new ${name}($2);`);
+  });
+
+  code = code.replace(
+    /\b(?:int|float|double|long|byte|char|bool|String|unsigned\s+long|unsigned\s+int|short)\s+(?=[A-Za-z_]\w*\s*(=|;|,|\)))/g,
+    'let '
+  );
+
+  code = code.replace(/(?<!await\s)\bdelay\s*\(/g, 'await delay(');
+
+  // Since every user-defined function is now async, calls to them must be awaited
+  // too, otherwise a delay() inside a helper function wouldn't actually pause the caller.
+  // setup/loop are excluded here because the simulation runner invokes them directly.
+  definedFunctions.forEach((name) => {
+    if (name === 'setup' || name === 'loop') return;
+    const re = new RegExp('(?<!await\\s)(?<!function\\s)\\b' + name + '\\s*\\(', 'g');
+    code = code.replace(re, `await ${name}(`);
+  });
+
+  return code;
+}
+
+/* ======================= SIMULATION RUNTIME ======================= */
+function delayFn(ms) {
+  const capped = Math.min(ms, 3000) / simSpeed;
+  return new Promise((resolve) => {
+    const start = performance.now();
+    const iv = setInterval(() => {
+      if (!simRunning || performance.now() - start >= capped) {
+        clearInterval(iv);
+        resolve();
+      }
+    }, 20);
+  });
+}
+
+function apiPinMode(pin, mode) { simPinModes[pin] = mode; }
+
+function apiDigitalWrite(pin, val) {
+  simDigitalPins[pin] = val ? 1 : 0;
+  const t = getWireMap()[pin];
+  if (t) {
+    if (t.type === 'led') {
+      const n = nodes[t.nodeId];
+      n.model.on = !!val; n.model.brightness = val ? 255 : 0;
+      renderNode(n.id);
+    } else if (t.type === 'buzzer') {
+      const n = nodes[t.nodeId];
+      n.model.on = !!val;
+      renderNode(n.id);
+      if (val) beep();
+    } else if (t.type === 'relay') {
+      const n = nodes[t.nodeId];
+      n.model.on = !!val;
+      renderNode(n.id);
+    }
+  }
+  redrawWires();
+}
+
+function apiDigitalRead(pin) {
+  const t = getWireMap()[pin];
+  if (t && t.type === 'button') {
+    const n = nodes[t.nodeId];
+    const mode = simPinModes[pin];
+    const pressed = !!n.model.pressed;
+    if (mode === 2) return pressed ? 0 : 1; // INPUT_PULLUP
+    return pressed ? 1 : 0;
+  }
+  return 0;
+}
+
+function apiAnalogWrite(pin, val) {
+  const clamped = Math.max(0, Math.min(255, val));
+  const t = getWireMap()[pin];
+  if (t) {
+    if (t.type === 'led') {
+      const n = nodes[t.nodeId];
+      n.model.on = clamped > 0; n.model.brightness = clamped;
+      renderNode(n.id);
+    } else if (t.type === 'buzzer') {
+      const n = nodes[t.nodeId];
+      n.model.on = clamped > 0;
+      renderNode(n.id);
+    } else if (t.type === 'relay') {
+      const n = nodes[t.nodeId];
+      n.model.on = clamped > 0;
+      renderNode(n.id);
+    }
+  }
+  simDigitalPins[pin] = clamped > 0 ? 1 : 0;
+  redrawWires();
+}
+
+function apiAnalogRead(pin) {
+  const t = getWireMap()[pin];
+  if (t && t.type === 'pot') return nodes[t.nodeId].model.value | 0;
+  if (t && t.type === 'dht11') return Math.round((nodes[t.nodeId].model.temp || 0) * 10);
+  return 0;
+}
+
+function ServoClass() {
+  this._pin = null;
+  this.attach = (pin) => { this._pin = pin; };
+  this.write = (angle) => {
+    const n = findWired(this._pin, 'servo');
+    if (n) { n.model.angle = Math.max(0, Math.min(180, angle)); renderNode(n.id); }
+  };
+  this.read = () => {
+    const n = findWired(this._pin, 'servo');
+    return n ? n.model.angle : 0;
+  };
+}
+
+function DHTClass(pin) {
+  this._pin = pin;
+  this.begin = () => {};
+  this.readTemperature = () => {
+    const n = findWired(this._pin, 'dht11') || getFirstNodeOfType('dht11');
+    return n ? n.model.temp : 25;
+  };
+  this.readHumidity = () => {
+    const n = findWired(this._pin, 'dht11') || getFirstNodeOfType('dht11');
+    return n ? n.model.hum : 50;
+  };
+}
+
+function LiquidCrystalClass() {
+  this._col = 0; this._row = 0;
+  this.init = () => {};
+  this.begin = () => {};
+  this.backlight = () => {};
+  this.clear = () => {
+    const n = getFirstNodeOfType('lcd');
+    if (n) { n.model.lines = ['', '']; renderNode(n.id); }
+  };
+  this.setCursor = (c, r) => { this._col = c; this._row = r; };
+  this.print = (text) => {
+    const n = getFirstNodeOfType('lcd');
+    if (!n) return;
+    const row = Math.min(1, Math.max(0, this._row | 0));
+    let line = (n.model.lines[row] || '').padEnd(16, ' ').split('');
+    const str = String(text);
+    for (let i = 0; i < str.length && this._col + i < 16; i++) line[this._col + i] = str[i];
+    n.model.lines[row] = line.join('');
+    renderNode(n.id);
+  };
+}
+
+function RFIDClass() {
+  this.isCardPresent = () => { const n = getFirstNodeOfType('rfid'); return !!(n && n.model.present); };
+  this.readUID = () => { const n = getFirstNodeOfType('rfid'); return (n && n.model.present) ? n.model.uid : null; };
+  this.writeData = (text) => {
+    const n = getFirstNodeOfType('rfid');
+    if (n && n.model.present) { n.model.memory = String(text); renderNode(n.id); return true; }
+    return false;
+  };
+  this.readData = () => { const n = getFirstNodeOfType('rfid'); return (n && n.model.present) ? n.model.memory : ''; };
+}
+
+function FingerprintClass() {
+  this.getImage = () => { const n = getFirstNodeOfType('fingerprint'); return n ? (n.model.lastResult !== null ? 0 : -1) : -1; };
+  this.fingerFastSearch = () => {
+    const n = getFirstNodeOfType('fingerprint');
+    if (!n || n.model.lastResult == null) return -1;
+    const r = n.model.lastResult;
+    n.model.lastResult = null; // consume the result once read
+    return r;
+  };
+}
+
+function TM1637Class() {
+  this.init = () => {};
+  this.begin = () => {};
+  this.setBrightness = () => {};
+  this.showNumber = (num) => {
+    const n = getFirstNodeOfType('tm1637');
+    if (n) { n.model.text = String(num).padStart(4, ' '); renderNode(n.id); }
+  };
+  this.showTime = (h, m) => {
+    const n = getFirstNodeOfType('tm1637');
+    if (n) { n.model.text = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); renderNode(n.id); }
+  };
+  this.show = (text) => {
+    const n = getFirstNodeOfType('tm1637');
+    if (n) { n.model.text = String(text); renderNode(n.id); }
+  };
+}
+
+function ADS1115Class() {
+  this.begin = () => {};
+  this._sample = (n) => {
+    const t = (Date.now() - n.model.t0) / 1000;
+    let v;
+    if (n.model.wave === 'sine') v = 512 + 480 * Math.sin(t * 3);
+    else if (n.model.wave === 'square') v = (Math.floor(t * 1.5) % 2 === 0) ? 950 : 70;
+    else if (n.model.wave === 'triangle') v = 512 + 480 * (2 * Math.abs(2 * ((t * 0.8) % 1) - 1) - 1);
+    else v = n.model.manual;
+    v = Math.max(0, Math.min(1023, v));
+    n.model.samples.push(v);
+    if (n.model.samples.length > 110) n.model.samples.shift();
+    renderNode(n.id);
+    return v;
+  };
+  this.readADC_SingleEnded = (channel) => {
+    const n = getFirstNodeOfType('ads1115');
+    if (!n) return 0;
+    return Math.round(this._sample(n) * 32);
+  };
+  this.readVoltage = (channel) => {
+    const n = getFirstNodeOfType('ads1115');
+    if (!n) return 0;
+    return +((this._sample(n) / 1023) * 5).toFixed(3);
+  };
+}
+
+function GPSClass() {
+  this.available = () => true;
+  this.getLatitude = () => { const n = getFirstNodeOfType('gps'); return n ? n.model.lat : 0; };
+  this.getLongitude = () => { const n = getFirstNodeOfType('gps'); return n ? n.model.lng : 0; };
+  this.getSatellites = () => { const n = getFirstNodeOfType('gps'); return n ? n.model.sats : 0; };
+  this.hasFix = () => { const n = getFirstNodeOfType('gps'); return n ? n.model.fixed : false; };
+}
+
+function CameraClass() {
+  this.capture = () => {
+    const n = getFirstNodeOfType('camera');
+    if (!n) return false;
+    n.refs.flash.classList.remove('flashing'); void n.refs.flash.offsetWidth; n.refs.flash.classList.add('flashing');
+    n.model.lastAction = 'Photo captured ' + new Date().toLocaleTimeString();
+    renderNode(n.id);
+    return true;
+  };
+  this.startRecording = () => {
+    const n = getFirstNodeOfType('camera');
+    if (!n) return;
+    n.model.recording = true; renderNode(n.id);
+  };
+  this.stopRecording = () => {
+    const n = getFirstNodeOfType('camera');
+    if (!n) return;
+    n.model.recording = false; n.model.lastAction = 'Video saved ' + new Date().toLocaleTimeString();
+    renderNode(n.id);
+  };
+}
+
+let audioCtx = null;
+function beep() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.value = 0.05;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.08);
+  } catch (e) { /* audio not available */ }
+}
+
+/* ======================= RUN / STOP ======================= */
+const runBtn = document.getElementById('runBtn');
+const stopBtn = document.getElementById('stopBtn');
+
+async function runSimulation() {
+  if (simRunning) return;
+  simRunning = true;
+  simDigitalPins = {}; simPinModes = {};
+  simStartTime = Date.now();
+  invalidateWireMap();
+  runBtn.classList.add('running'); runBtn.disabled = true; stopBtn.disabled = false;
+  appendSerial('--- Simulation started ---', 'sys');
+
+  try {
+    const transpiled = transpileArduinoCode(codeEditor.value);
+    const wrapped = `return (async function(){ ${transpiled}
+      return { setup: typeof setup === 'function' ? setup : null, loop: typeof loop === 'function' ? loop : null };
+    })();`;
+    const paramNames = ['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'LED_BUILTIN',
+      'A0', 'A1', 'A2', 'A3', 'A4', 'A5',
+      'pinMode', 'digitalWrite', 'digitalRead', 'analogWrite', 'analogRead', 'delay', 'millis',
+      'Serial', 'Servo', 'DHT', 'LiquidCrystal_I2C',
+      'RFID', 'Fingerprint', 'TM1637', 'ADS1115', 'GPS', 'PiCamera'];
+    const factory = new Function(...paramNames, wrapped);
+
+    const args = [
+      1, 0, 0, 1, 2, 13,
+      14, 15, 16, 17, 18, 19,
+      apiPinMode, apiDigitalWrite, apiDigitalRead, apiAnalogWrite, apiAnalogRead,
+      delayFn, () => Date.now() - simStartTime,
+      { begin: () => appendSerial('Serial connected', 'sys'), print: (x) => appendSerial(String(x)), println: (x) => appendSerial(String(x)) },
+      ServoClass, DHTClass, LiquidCrystalClass,
+      RFIDClass, FingerprintClass, TM1637Class, ADS1115Class, GPSClass, CameraClass
+    ];
+
+    const result = await factory(...args);
+    if (result.setup) await result.setup();
+    while (simRunning) {
+      if (result.loop) {
+        await result.loop();
+        await new Promise(r => setTimeout(r, 0));
+      } else {
+        break;
+      }
+    }
+  } catch (err) {
+    appendSerial('ERROR: ' + err.message, 'err');
+    console.error(err);
+  } finally {
+    simRunning = false;
+    runBtn.classList.remove('running'); runBtn.disabled = false; stopBtn.disabled = true;
+    appendSerial('--- Simulation stopped ---', 'sys');
+    redrawWires();
+  }
+}
+
+function stopSimulation() { simRunning = false; }
+
+runBtn.addEventListener('click', runSimulation);
+stopBtn.addEventListener('click', stopSimulation);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  stopSimulation();
+  Object.values(nodes).forEach(n => {
+    const def = COMPONENT_DEFS[n.type];
+    if (def.defaultModel) { n.model = def.defaultModel(); renderNode(n.id); }
+  });
+  simDigitalPins = {}; simPinModes = {};
+  redrawWires();
+});
+document.getElementById('speedSel').addEventListener('change', (e) => { simSpeed = parseInt(e.target.value, 10); });
+
+/* ======================= HELP MODAL ======================= */
+const helpOverlay = document.getElementById('helpOverlay');
+document.getElementById('helpBtn').addEventListener('click', () => helpOverlay.classList.add('open'));
+document.getElementById('closeHelp').addEventListener('click', () => helpOverlay.classList.remove('open'));
+helpOverlay.addEventListener('click', (e) => { if (e.target === helpOverlay) helpOverlay.classList.remove('open'); });
+
+/* ======================= EXAMPLES ======================= */
+const EXAMPLES = {
+  blink: {
+    code: `void setup() {
+  pinMode(13, OUTPUT);
+  Serial.begin(9600);
+  Serial.println("Blink example ready");
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}`,
+    build: () => {
+      const ard = addNode('arduino', 60, 60);
+      const led = addNode('led', 120, 300);
+      addWire(ard, 'D13', led, 'anode');
+    }
+  },
+  button: {
+    code: `int ledPin = 13;
+int buttonPin = 2;
+
+void setup() {
+  pinMode(ledPin, OUTPUT);
+  pinMode(buttonPin, INPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int state = digitalRead(buttonPin);
+  digitalWrite(ledPin, state);
+  delay(50);
+}`,
+    build: () => {
+      const ard = addNode('arduino', 60, 60);
+      const led = addNode('led', 120, 300);
+      const btn = addNode('button', 320, 300);
+      addWire(ard, 'D13', led, 'anode');
+      addWire(ard, 'D2', btn, 'signal');
+    }
+  },
+  pot_servo: {
+    code: `#include <Servo.h>
+Servo myservo;
+
+void setup() {
+  myservo.attach(9);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int val = analogRead(A0);
+  int angle = map(val, 0, 1023, 0, 180);
+  myservo.write(angle);
+  Serial.println(angle);
+  delay(100);
+}
+
+int map(int x, int inMin, int inMax, int outMin, int outMax) {
+  return (x - inMin) * (outMax - outMin) / (inMax - inMin) + outMin;
+}`,
+    build: () => {
+      const ard = addNode('arduino', 60, 60);
+      const pot = addNode('pot', 120, 300);
+      const servo = addNode('servo', 340, 300);
+      addWire(ard, 'A0', pot, 'wiper');
+      addWire(ard, 'D9', servo, 'signal');
+    }
+  },
+  dht_lcd: {
+    code: `#include <DHT.h>
+#include <LiquidCrystal_I2C.h>
+DHT dht(7, 11);
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+void setup() {
+  dht.begin();
+  lcd.init();
+  lcd.backlight();
+  Serial.begin(9600);
+}
+
+void loop() {
+  float t = dht.readTemperature();
+  float h = dht.readHumidity();
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Temp: " + String(t) + "C");
+  lcd.setCursor(0, 1);
+  lcd.print("Hum: " + String(h) + "%");
+  Serial.println("T=" + String(t) + " H=" + String(h));
+  delay(1500);
+}`,
+    build: () => {
+      const ard = addNode('arduino', 60, 60);
+      const dht = addNode('dht11', 120, 300);
+      const lcd = addNode('lcd', 320, 300);
+      addWire(ard, 'D7', dht, 'data');
+    }
+  },
+  buzzer: {
+    code: `int buzzerPin = 8;
+int buttonPin = 2;
+
+void setup() {
+  pinMode(buzzerPin, OUTPUT);
+  pinMode(buttonPin, INPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  if (digitalRead(buttonPin) == HIGH) {
+    digitalWrite(buzzerPin, HIGH);
+    Serial.println("ALARM!");
+  } else {
+    digitalWrite(buzzerPin, LOW);
+  }
+  delay(100);
+}`,
+    build: () => {
+      const ard = addNode('arduino', 60, 60);
+      const btn = addNode('button', 120, 300);
+      const buz = addNode('buzzer', 320, 300);
+      addWire(ard, 'D2', btn, 'signal');
+      addWire(ard, 'D8', buz, 'positive');
+    }
+  },
+  blink_patterns: {
+    code: `// Practical 1: different blinking patterns on Raspberry Pi GPIO
+int ledPin = 17;
+
+void setup() {
+  pinMode(ledPin, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  // Pattern A: steady blink
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(ledPin, HIGH);
+    delay(200);
+    digitalWrite(ledPin, LOW);
+    delay(200);
+  }
+  delay(500);
+  // Pattern B: fast triple-flash then long pause
+  for (int i = 0; i < 3; i++) {
+    digitalWrite(ledPin, HIGH);
+    delay(80);
+    digitalWrite(ledPin, LOW);
+    delay(80);
+  }
+  delay(1000);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      const led = addNode('led', 120, 320);
+      addWire(pi, 'GPIO17', led, 'anode');
+    }
+  },
+  tm1637_clock: {
+    code: `// Practical 3: TM1637 4-digit display showing current time
+TM1637 clock;
+int h = 10, m = 30, s = 0;
+
+void setup() {
+  clock.init();
+  Serial.begin(9600);
+}
+
+void loop() {
+  clock.showTime(h, m);
+  delay(1000);
+  s++;
+  if (s >= 60) { s = 0; m++; }
+  if (m >= 60) { m = 0; h++; }
+  if (h >= 24) h = 0;
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      addNode('tm1637', 140, 320);
+    }
+  },
+  ads1115_oscilloscope: {
+    code: `// Practical 5: ADS1115 acting as a simple oscilloscope
+ADS1115 ads;
+
+void setup() {
+  ads.begin();
+  Serial.begin(9600);
+}
+
+void loop() {
+  int raw = ads.readADC_SingleEnded(0);
+  float volts = ads.readVoltage(0);
+  Serial.println("raw=" + String(raw) + " volts=" + String(volts));
+  delay(50);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      addNode('ads1115', 120, 320);
+    }
+  },
+  lcd_i2c_pi: {
+    code: `// Practical 6: 16x2 LCD over I2C on Raspberry Pi
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+void setup() {
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("Hello, Pi Lab!");
+  lcd.setCursor(0, 1);
+  lcd.print("I2C LCD ready");
+}
+
+void loop() {
+  delay(1000);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      addNode('lcd', 130, 320);
+    }
+  },
+  rfid_rw: {
+    code: `// Practical 7: RFID read & write
+RFID rfid;
+
+void setup() {
+  Serial.begin(9600);
+  Serial.println("Present a card to the reader...");
+}
+
+void loop() {
+  if (rfid.isCardPresent()) {
+    String uid = rfid.readUID();
+    Serial.println("UID: " + uid);
+    rfid.writeData("Visitor-" + uid);
+    Serial.println("Wrote data: " + rfid.readData());
+    delay(1500);
+  }
+  delay(200);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      addNode('rfid', 120, 320);
+    }
+  },
+  fingerprint_basic: {
+    code: `// Practical 8: basic fingerprint sensor read
+Fingerprint finger;
+
+void setup() {
+  Serial.begin(9600);
+  Serial.println("Place a finger and press Scan on the sensor...");
+}
+
+void loop() {
+  int id = finger.fingerFastSearch();
+  if (id > 0) {
+    Serial.println("Match found! ID = " + String(id));
+  } else if (id == 0) {
+    // image captured, still processing
+  }
+  delay(300);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      addNode('fingerprint', 120, 320);
+    }
+  },
+  camera_capture: {
+    code: `// Practical 9: Pi Camera capture image & video (simulated)
+PiCamera camera;
+
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  camera.capture();
+  Serial.println("Image captured");
+  delay(3000);
+  camera.startRecording();
+  Serial.println("Recording started");
+  delay(2000);
+  camera.stopRecording();
+  Serial.println("Recording stopped");
+  delay(3000);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      addNode('camera', 140, 320);
+    }
+  },
+  home_automation: {
+    code: `// Practical 10: simple home automation - button + DHT-driven relay & LED
+int buttonPin = 27;
+int lampRelayPin = 22;
+int fanRelayPin = 23;
+
+void setup() {
+  pinMode(buttonPin, INPUT);
+  pinMode(lampRelayPin, OUTPUT);
+  pinMode(fanRelayPin, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  // manual lamp toggle via button
+  if (digitalRead(buttonPin) == HIGH) {
+    digitalWrite(lampRelayPin, HIGH);
+  } else {
+    digitalWrite(lampRelayPin, LOW);
+  }
+  delay(200);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      const btn = addNode('button', 120, 320);
+      const lampRelay = addNode('relay', 320, 320);
+      const led = addNode('led', 500, 320);
+      addWire(pi, 'GPIO27', btn, 'signal');
+      addWire(pi, 'GPIO22', lampRelay, 'signal');
+      addWire(pi, 'GPIO23', led, 'anode');
+    }
+  },
+  motion_detector: {
+    code: `// Practical 16: motion detector with camera + LCD message
+PiCamera camera;
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+int pirPin = 24;
+
+void setup() {
+  pinMode(pirPin, INPUT);
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("Monitoring...");
+  Serial.begin(9600);
+}
+
+void loop() {
+  int motion = digitalRead(pirPin);
+  if (motion == HIGH) {
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Motion detected!");
+    camera.capture();
+    Serial.println("Motion detected - photo captured");
+    delay(2000);
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Monitoring...");
+  }
+  delay(200);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      const btn = addNode('button', 120, 320);
+      const cam = addNode('camera', 320, 320);
+      const lcd = addNode('lcd', 500, 320);
+      addWire(pi, 'GPIO24', btn, 'signal');
+    }
+  },
+  access_control: {
+    code: `// Practical 19: access control - RFID OR fingerprint unlocks relay,
+// LCD + LED feedback, all events logged to Serial (use as audit log)
+RFID rfid;
+Fingerprint finger;
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+int ledPin = 25;
+int relayPin = 26;   // active-LOW lock relay
+String whitelist = "A1B2C3D4";
+
+void setup() {
+  pinMode(ledPin, OUTPUT);
+  pinMode(relayPin, OUTPUT);
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("Access Control");
+  digitalWrite(relayPin, LOW);
+  Serial.begin(9600);
+}
+
+void grantAccess(String method) {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("ACCESS GRANTED");
+  digitalWrite(ledPin, HIGH);
+  digitalWrite(relayPin, HIGH);
+  Serial.println(String(millis()) + "," + method + ",GRANTED");
+  delay(3000);
+  digitalWrite(relayPin, LOW);
+  digitalWrite(ledPin, LOW);
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Access Control");
+}
+
+void denyAccess(String method) {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("ACCESS DENIED");
+  Serial.println(String(millis()) + "," + method + ",DENIED");
+  delay(1500);
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("Access Control");
+}
+
+void loop() {
+  if (rfid.isCardPresent()) {
+    String uid = rfid.readUID();
+    if (uid == whitelist) grantAccess("RFID"); else denyAccess("RFID");
+    delay(500);
+  }
+  int fid = finger.fingerFastSearch();
+  if (fid > 0) {
+    grantAccess("FINGERPRINT");
+  }
+  delay(200);
+}`,
+    build: () => {
+      const pi = addNode('raspi', 60, 60);
+      const rfid = addNode('rfid', 60, 320);
+      const finger = addNode('fingerprint', 280, 320);
+      const lcd = addNode('lcd', 480, 320);
+      const led = addNode('led', 750, 320);
+      const relay = addNode('relay', 850, 320);
+      addWire(pi, 'GPIO25', led, 'anode');
+      addWire(pi, 'GPIO26', relay, 'signal');
+    }
+  }
+};
+
+document.getElementById('exampleSel').addEventListener('change', (e) => {
+  const key = e.target.value;
+  if (!key || !EXAMPLES[key]) return;
+  stopSimulation();
+  clearCanvas();
+  EXAMPLES[key].build();
+  codeEditor.value = EXAMPLES[key].code;
+  e.target.value = '';
+});
+
+/* ======================= INIT ======================= */
+buildPalette();
+codeEditor.value = EXAMPLES.blink.code;
+EXAMPLES.blink.build();
+
+</script>
+</body>
+</html>
