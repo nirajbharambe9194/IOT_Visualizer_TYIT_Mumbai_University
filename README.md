@@ -53,6 +53,108 @@ If this is a fixed part of your syllabus, you can still find the old
 Microsoft image and BSP archived on GitHub (`raspberrypi/windows-drivers`)
 for a historical/legacy exercise — just budget time for a genuinely old,
 unsupported toolchain, and don't build anything you plan to keep using
+
+
+
+
+
+
+# IoT Practicals – Visualizer Mumbai University NEP 2020
+
+This repository contains **IoT and Raspberry Pi practicals** based on the **Mumbai University NEP 2020 curriculum**. It includes hands-on experiments covering GPIO, sensors, communication protocols, IoT dashboards, automation, security, and system monitoring.
+
+## Practicals Covered
+
+1. LED blinking patterns using Raspberry Pi GPIO.
+2. Control Raspberry Pi GPIO using Telegram.
+3. Interface TM1637 and display the current time.
+4. Interface a GPS module with Raspberry Pi.
+5. Interface ADS1115 and implement a basic oscilloscope.
+6. Interface a 16×2 LCD using an I2C module.
+7. Read and write RFID tags/cards.
+8. Interface a fingerprint sensor.
+9. Capture images and videos using Pi Camera.
+10. Design an IoT-based home automation system.
+11. Interface RFID, fingerprint sensor, and 16×2 LCD to display UID matching status.
+12. Simulate a door lock using a fingerprint sensor and relay module.
+13. Implement MQTT Publisher–Subscriber using Paho MQTT and control an LED.
+14. Create a Flask web dashboard to control a relay.
+15. Implement two-factor authentication using RFID, fingerprint, and relay.
+16. Create a camera-based motion detector with LCD status messages.
+17. Create a Node-RED dashboard integrating a physical push-button and LED.
+18. Monitor Raspberry Pi CPU usage, memory usage, and CPU temperature.
+19. Implement RFID/fingerprint-based access control with LCD, LED, relay, and event logging.
+20. Install and run a demo using Windows IoT Core on Raspberry Pi.
+21. Additional Raspberry Pi, IoT, sensor, GPIO, networking, and automation programs.
+
+## Technologies & Hardware
+
+* Raspberry Pi
+* Python
+* GPIO
+* MQTT / Paho MQTT
+* Flask
+* Node-RED
+* Telegram Bot
+* I2C
+* TM1637
+* GPS Module
+* ADS1115
+* 16×2 LCD
+* RFID Module
+* Fingerprint Sensor
+* Pi Camera
+* Relay Module
+* LEDs and Push Buttons
+* Windows IoT Core
+
+## Purpose
+
+These practicals are intended to provide hands-on experience in **IoT system design, Raspberry Pi programming, sensor interfacing, communication protocols, web-based control, automation, and embedded security**.
+
+## Course
+
+**Mumbai University – NEP 2020**
+**Subject:** Internet of Things (IoT) / IoT Practicals
+**Platform:** Raspberry Pi
+
+## Repository Structure
+
+Each practical can be organized in its own directory with source code, circuit diagrams, configuration files, and documentation.
+
+```text
+IoT-Practicals/
+├── 01-LED-Blinking/
+├── 02-Telegram-GPIO-Control/
+├── 03-TM1637-Clock/
+├── 04-GPS/
+├── 05-ADS1115-Oscilloscope/
+├── 06-I2C-LCD/
+├── 07-RFID/
+├── 08-Fingerprint/
+├── 09-Pi-Camera/
+├── 10-Home-Automation/
+├── 11-RFID-LCD/
+├── 12-Fingerprint-Door-Lock/
+├── 13-MQTT/
+├── 14-Flask-Dashboard/
+├── 15-Two-Factor-Authentication/
+├── 16-Motion-Detector/
+├── 17-Node-RED/
+├── 18-System-Monitoring/
+├── 19-Access-Control/
+├── 20-Windows-IoT-Core/
+└── Other-Programs/
+```
+
+## Note
+
+GPIO pin numbers, wiring, dependencies, and configuration may vary depending on the Raspberry Pi model and connected hardware. Always verify the circuit connections before powering the components.
+
+---
+
+**IoT Practicals | Raspberry Pi | Mumbai University NEP 2020**
+
 long-term on it. If the goal is just "run a demo IoT program on Windows on
 a Pi-like device," a more current alternative worth mentioning to your
 instructor is Windows 11 IoT Enterprise on x86 hardware, or sticking with
